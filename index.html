@@ -29,6 +29,7 @@ window.addEventListener('load',run);
 .wh .legend{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-bottom:var(--cds-gap-sm)}
 .wh .sw{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
 .wh .scroll{overflow-x:auto}
+.wh .card:has(table)>h2,.wh .card:has(table)>h2+p.mut{position:sticky;z-index:3;background:var(--color-panel)}.wh .card:has(table)>h2+p.mut{box-shadow:0 -14px 0 var(--color-panel)}.wh .card thead{position:relative;z-index:2}.wh .card thead th{background:var(--color-panel)}
 .wh table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
 .wh th{text-align:left;font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);padding:6px 8px;border-bottom:1px solid var(--color-border-line);white-space:nowrap}
 .wh td{padding:6px 8px;border-bottom:1px solid var(--color-border-line);white-space:nowrap}
@@ -576,6 +577,16 @@ dash.draw('scrNote', el => { const d = dash.data('worst'); if (d.status !== 'ok'
 dash.draw('leadSkip', el => { const t = tot(); el.textContent = t && t.skipped ? ` This plan skipped ${t.skipped} trade${t.skipped === 1 ? '' : 's'}: both halves of the account were still in other trades.` : ''; });
 (() => { const c = document.getElementById('acctSel'); c.value = ACCT();
   c.addEventListener('change', () => { setP({acct:c.value}); TLIM = 300; ['scenChart', 'scenRows', 'tradeRows', 'tradeMore', 'leadSkip', 'stAcct', ...STK.map(k => 'st_' + k)].forEach(n => dash.draw(n)); }); })();
+(() => { let q = 0; const bar = document.getElementById('bar');
+  const run = () => { q = 0; const B = getComputedStyle(bar).position === 'sticky' ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+    document.querySelectorAll('.wh .card').forEach(c => { const ts = c.querySelectorAll('table'); if (!ts.length || !c.offsetParent) return;
+      const h = c.querySelector(':scope > h2'), p = h && h.nextElementSibling && h.nextElementSibling.matches('p.mut') ? h.nextElementSibling : null;
+      if (h) h.style.top = B + 'px'; if (p) { const g = Math.max(parseFloat(getComputedStyle(h).marginBottom) || 0, parseFloat(getComputedStyle(p).marginTop) || 0); p.style.top = (B + h.offsetHeight + g) + 'px'; }
+      const L = p ? p.getBoundingClientRect().bottom : h ? h.getBoundingClientRect().bottom : B;
+      ts.forEach(t => { const hd = t.tHead; if (!hd) return; const r = t.getBoundingClientRect(), hh = hd.offsetHeight;
+        const y = Math.max(0, Math.min(L - r.top, r.height - hh * 2)); hd.style.transform = y > 0 ? `translateY(${y}px)` : ''; }); }); };
+  const go = () => { if (!q) q = requestAnimationFrame(run); };
+  addEventListener('scroll', go, {passive: true}); addEventListener('resize', go); document.addEventListener('click', () => setTimeout(go, 50)); setTimeout(go, 300); })();
 (() => { const b = document.getElementById('fReset'); b.addEventListener('click', () => { ['fWc', 'fLc'].forEach(id => { document.getElementById(id).checked = false; }); TLIM = 300; ['scenChart', 'scenRows', 'tradeRows', 'tradeMore', 'plNote'].forEach(n => dash.draw(n)); }); })();
 dash.draw('kSim5', el => { const t = tot(); el.textContent = t ? String(t.skipped) : '—'; });
 dash.draw('leadActual', el => { const t = tot(); setNum(el, t ? t.actual : null); });
