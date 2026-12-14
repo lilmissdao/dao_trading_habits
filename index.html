@@ -574,7 +574,7 @@ const pnlRows = (f) => { const d = dash.data('worst'); return d.status !== 'ok' 
 dash.draw('pnlDots', el => { const w = pnlRows(r => +r.real_pnl); if (!w) { el.textContent = '—'; return; } if (!w.length) { el.textContent = 'No trades in this range.'; return; }
   dotChart(el, w, {log:true, c:10, what:'dollars gained or lost', axis:'Dollars gained or lost per trade', axisShort:'Dollars per trade', fmt:v => v === 0 ? '$0' : money(v), logTicks:[[100, 1000], [10, 50, 100, 250, 500, 1000, 2500]]}); });
 dash.draw('ptsDots', el => { const w = pnlRows(r => +r.real_pnl / (+r.size || 1)); if (!w) { el.textContent = '—'; return; } if (!w.length) { el.textContent = 'No trades in this range.'; return; }
-  dotChart(el, w, {log:'auto', c:0.05, what:'points gained or lost per share', axis:'Points gained or lost per share (1 point = $1 per share)', axisShort:'Points per share', fmt:ptsFmt, logTicks:[[0.05, 0.25, 1], [0.05, 0.1, 0.25, 0.5, 1, 2]]}); });
+  dotChart(el, w, {log:true, c:0.02, what:'points gained or lost per share', axis:'Points gained or lost per share (1 point = $1 per share)', axisShort:'Points per share', fmt:ptsFmt, logTicks:[[0.1, 0.5], [0.02, 0.05, 0.1, 0.25, 0.5, 1]]}); });
 window.addEventListener('resize', () => { dash.draw('pnlDots'); dash.draw('ptsDots'); });
 const stFee = () => { const v = P().stFee; return v === true || v === 'true'; }, STK = ['slx', 'tpx', 'slo', 'tpo'], stPct = v => { const p = v / A0() * 100; return `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(1)}%`; };
 STK.forEach(k => dash.draw('st_' + k, el => { const d = dash.data('stoptp'); if (d.status !== 'ok') return; el.replaceChildren(); const m = ACCT();
