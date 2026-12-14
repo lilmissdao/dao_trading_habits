@@ -339,6 +339,11 @@ window.addEventListener('load',run);
       <div class="legend"><span><i class="sw" style="background:var(--color-ok);height:10px;border-radius:50%"></i>Trade that made money</span><span><i class="sw" style="background:var(--color-bad);height:10px;border-radius:50%"></i>Trade that lost money</span><span>Each dot is one trade, at your real share size</span></div>
     </section>
     <section class="card" data-embeddable>
+      <h2>Every trade's points per share: <span data-draw="ptsCount">—</span></h2>
+      <div class="chart" style="min-height:0" data-draw="ptsDots" data-source="worst"></div>
+      <div class="legend"><span><i class="sw" style="background:var(--color-ok);height:10px;border-radius:50%"></i>Trade that made money</span><span><i class="sw" style="background:var(--color-bad);height:10px;border-radius:50%"></i>Trade that lost money</span><span>Each dot is one trade: its P&amp;L ÷ its shares, so share size doesn't matter</span></div>
+    </section>
+    <section class="card" data-embeddable>
       <h2>Where your losses came from</h2>
       <p class="mut"><span data-draw="cntHab">—</span> trades, <span class="rg-w">Mon Dec 7 to Fri Dec 11 (Alpaca paper account)</span><span class="rg-a" hidden>Fri Nov 20 to Fri Dec 11 (Robinhood before Dec 7, Alpaca paper from Dec 7)</span>.</p>
       <p class="lede" data-draw="lossLead" data-source="lossSplit" style="margin-bottom:var(--cds-gap-sm)">—</p>
@@ -540,30 +545,37 @@ dash.draw('kWinR', el => { const t = tot(); el.textContent = t ? t.realWinPct + 
 dash.draw('kHold', el => { const t = tot(); el.textContent = t ? minFmt(t.simHoldMed) : '—'; });
 dash.draw('kHoldR', el => { const t = tot(); el.textContent = t ? minFmt(t.realHoldMed) : '—'; });
 const byRuleN = (rule) => { const d = dash.data('byRule'); if (d.status !== 'ok') return null; const r = d.data.find(x => x.rule === rule); return r ? r.n : 0; };
-dash.draw('pnlCount', el => { const w = KEEP(dash.data('worst').data || []); el.textContent = `${d3.format(',')(w.length)} trades, ${new Set(w.map(r => r.day)).size} days`; });
-dash.draw('pnlDots', el => { const d = dash.data('worst'); if (d.status !== 'ok') { el.textContent = '—'; return; }
-  const w = KEEP(d.data).map(r => ({...r, v:+r.real_pnl})).sort((a, b) => a.v - b.v); if (!w.length) { el.textContent = 'No trades in this range.'; return; }
+const cntTxt = el => { const w = KEEP(dash.data('worst').data || []); el.textContent = `${d3.format(',')(w.length)} trades, ${new Set(w.map(r => r.day)).size} days`; };
+dash.draw('pnlCount', cntTxt); dash.draw('ptsCount', cntTxt);
+const dotChart = (el, rows, o) => {
+  const w = rows.sort((a, b) => a.v - b.v); if (!w.length) { el.textContent = 'No trades in this range.'; return; }
   const L = 40, T = 14, B = 44, PW = (el.clientWidth || 600) - L, cw = PW < 500 ? 7 : 9, ext = d3.extent(w, r => r.v);
-  const lim = Math.max(Math.abs(ext[0]), Math.abs(ext[1])) * 1.05, x = d3.scaleSymlog().constant(10).domain([-lim, lim]).range([cw, PW - cw]);
+  const lim = Math.max(Math.abs(ext[0]), Math.abs(ext[1])) * 1.05, absV = w.map(r => Math.abs(r.v)).filter(v => v > 0), useLog = o.log === true || (o.log === 'auto' && d3.max(absV) / Math.max(d3.median(absV) || 0, 1e-9) > 20),
+    x = (useLog ? d3.scaleSymlog().constant(o.c) : d3.scaleLinear()).domain([-lim, lim]).range([cw, PW - cw]);
   const bins = new Map(); w.forEach(r => { const k = Math.floor(x(r.v) / cw); r.k = k; r.i = (bins.get(k) || 0); bins.set(k, r.i + 1); });
   const mx = Math.max(3, d3.max([...bins.values()])), step = Math.max(cw + 1, Math.min(40, 200 / mx)), H = T + B + mx * step, Y = (c) => H - B - c * step;
   el.replaceChildren(); el.style.position = 'relative';
-  const svg = d3.select(el).append('svg').attr('height', H).attr('viewBox', `0 0 ${PW + L} ${H}`).attr('role', 'img').attr('aria-label', `${w.length} trades by dollars gained or lost, log scale. Biggest loss ${money(ext[0])}, biggest gain ${money(ext[1])}, ${w.filter(r => r.v > 0).length} made money.`);
+  const svg = d3.select(el).append('svg').attr('height', H).attr('viewBox', `0 0 ${PW + L} ${H}`).attr('role', 'img').attr('aria-label', `${w.length} trades by ${o.what}, ${useLog ? 'log' : 'standard'} scale. Biggest loss ${o.fmt(ext[0])}, biggest gain ${o.fmt(ext[1])}, ${w.filter(r => r.v > 0).length} made money.`);
   const g = svg.append('g').attr('transform', `translate(${L},0)`);
   for (let t = 0; t <= mx; t++) { g.append('line').attr('x1', 0).attr('x2', PW).attr('y1', Y(t)).attr('y2', Y(t)).style('stroke', t ? 'var(--color-border-line)' : 'var(--cds-chart-reference)').style('opacity', t ? 0.45 : 1);
-    if (mx <= 25 || t % 5 === 0) svg.append('text').attr('x', L - 6).attr('y', Y(t) + 4).attr('text-anchor', 'end').text(t); }
+    if (t % (step >= 13 ? 1 : step >= 7 ? 2 : 5) === 0) svg.append('text').attr('x', L - 6).attr('y', Y(t) + 4).attr('text-anchor', 'end').text(t); }
   svg.append('text').attr('transform', `translate(11,${(T + H - B) / 2}) rotate(-90)`).attr('text-anchor', 'middle').text('Number of trades');
-  const TK = (PW < 500 ? [10, 100, 1000] : [10, 50, 100, 250, 500, 1000, 2500]).flatMap(v => [-v, v]).concat(0).filter(v => Math.abs(v) <= lim);
-  TK.forEach(t => { g.append('line').attr('x1', x(t)).attr('x2', x(t)).attr('y1', Y(0)).attr('y2', Y(0) + 4).style('stroke', 'var(--cds-chart-reference)'); g.append('text').attr('x', x(t)).attr('y', Y(0) + 16).attr('text-anchor', 'middle').text(t === 0 ? '$0' : money(t)); });
+  const TK = useLog ? (PW < 500 ? o.logTicks[0] : o.logTicks[1]).flatMap(v => [-v, v]).concat(0).filter(v => Math.abs(v) <= lim) : x.ticks(PW < 500 ? 5 : 10);
+  TK.forEach(t => { g.append('line').attr('x1', x(t)).attr('x2', x(t)).attr('y1', Y(0)).attr('y2', Y(0) + 4).style('stroke', 'var(--cds-chart-reference)'); g.append('text').attr('x', x(t)).attr('y', Y(0) + 16).attr('text-anchor', 'middle').text(o.fmt(t)); });
   g.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', T).attr('y2', Y(0)).style('stroke', 'var(--cds-chart-reference)');
-  svg.append('text').attr('x', L + PW / 2).attr('y', H - 6).attr('text-anchor', 'middle').text('Dollars gained or lost per trade (log scale)');
+  svg.append('text').attr('x', L + PW / 2).attr('y', H - 6).attr('text-anchor', 'middle').text(`${PW < 500 ? o.axisShort : o.axis} (${useLog ? 'log' : 'standard'} scale)`);
   const tip = tipper(el), r0 = Math.min(cw, step) / 2 - 0.5;
   w.forEach(r => { const cx = (r.k + 0.5) * cw, cy = Y(r.i + 1);
     g.append('circle').attr('cx', cx).attr('cy', cy).attr('r', r0).style('fill', r.v > 0 ? 'var(--color-ok)' : 'var(--color-bad)')
-      .on('pointerenter', () => { tip.hidden = false; tip.textContent = `${dayLbl(r.day)} · trade ${r.n} · ${t12(r.time)} · ${r.sym} · ${money(r.v)}`; tip.style.left = Math.max(0, Math.min(L + cx - 100, L + PW - 260)) + 'px'; tip.style.top = Math.max(0, cy - 40) + 'px'; })
+      .on('pointerenter', () => { tip.hidden = false; tip.textContent = `${dayLbl(r.day)} · trade ${r.n} · ${t12(r.time)} · ${r.sym} · ${o.fmt(r.v)}`; tip.style.left = Math.max(0, Math.min(L + cx - 100, L + PW - 260)) + 'px'; tip.style.top = Math.max(0, cy - 40) + 'px'; })
       .on('pointerleave', () => { tip.hidden = true; }); });
-  el.appendChild(tip); });
-window.addEventListener('resize', () => dash.draw('pnlDots'));
+  el.appendChild(tip); };
+const pnlRows = (f) => { const d = dash.data('worst'); return d.status !== 'ok' ? null : KEEP(d.data).map(r => ({...r, v:f(r)})); };
+dash.draw('pnlDots', el => { const w = pnlRows(r => +r.real_pnl); if (!w) { el.textContent = '—'; return; } if (!w.length) { el.textContent = 'No trades in this range.'; return; }
+  dotChart(el, w, {log:true, c:10, what:'dollars gained or lost', axis:'Dollars gained or lost per trade', axisShort:'Dollars per trade', fmt:v => v === 0 ? '$0' : money(v), logTicks:[[100, 1000], [10, 50, 100, 250, 500, 1000, 2500]]}); });
+dash.draw('ptsDots', el => { const w = pnlRows(r => +r.real_pnl / (+r.size || 1)); if (!w) { el.textContent = '—'; return; } if (!w.length) { el.textContent = 'No trades in this range.'; return; }
+  dotChart(el, w, {log:'auto', c:0.05, what:'points gained or lost per share', axis:'Points gained or lost per share (1 point = $1 per share)', axisShort:'Points per share', fmt:ptsFmt, logTicks:[[0.05, 0.25, 1], [0.05, 0.1, 0.25, 0.5, 1, 2]]}); });
+window.addEventListener('resize', () => { dash.draw('pnlDots'); dash.draw('ptsDots'); });
 const stFee = () => { const v = P().stFee; return v === true || v === 'true'; }, STK = ['slx', 'tpx', 'slo', 'tpo'], stPct = v => { const p = v / A0() * 100; return `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(1)}%`; };
 STK.forEach(k => dash.draw('st_' + k, el => { const d = dash.data('stoptp'); if (d.status !== 'ok') return; el.replaceChildren(); const m = ACCT();
   const kk = scrOn() ? 1 : 0, ff = stFee() ? 1 : 0; d.data.filter(r => r.m === m && r.t === k && (r.k || 0) === kk && (r.f || 0) === ff).sort((p, q) => p.c - q.c).forEach(({c, a, an, b, bn, sa, x, xn, y, yn, sx}) => { const tr = document.createElement('tr');
@@ -1083,7 +1095,7 @@ dash.draw('hdLog', el => { const o = hdT(), F = HD.D[o.day]; el.replaceChildren(
   run(); })();
 (() => { const tabs = document.querySelectorAll('.wh .tabs button[data-tab]'), pages = document.querySelectorAll('.wh .tabpage');
   const open = (id) => { let found = false; pages.forEach(p => { if (p.id === id) found = true; }); if (!found) return;
-    pages.forEach(p => { p.hidden = p.id !== id; }); document.getElementById('bar').classList.toggle('off-exits', id !== 'exits'); document.getElementById('bar').classList.toggle('on-st', id === 'stoptp'); if (id === 'holdrule') dash.draw('hdChart'); if (id === 'momentum') dash.draw('mmChart'); if (id === 'habits') dash.draw('pnlDots'); tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === id))); try { dash.setLink && dash.setLink(id); } catch (e) {} };
+    pages.forEach(p => { p.hidden = p.id !== id; }); document.getElementById('bar').classList.toggle('off-exits', id !== 'exits'); document.getElementById('bar').classList.toggle('on-st', id === 'stoptp'); if (id === 'holdrule') dash.draw('hdChart'); if (id === 'momentum') dash.draw('mmChart'); if (id === 'habits') { dash.draw('pnlDots'); dash.draw('ptsDots'); } tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === id))); try { dash.setLink && dash.setLink(id); } catch (e) {} };
   tabs.forEach(b => b.addEventListener('click', () => open(b.dataset.tab)));
   const start = (location.hash || '').slice(1); if (start) open(start);
   let shown = null;
